@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Slot Machine</title>
+  <style>
+    body {
+      background: #222;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+      font-family: Arial, sans-serif;
+      color: white;
+    }
+
+    .machine {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .slots-container {
+      display: flex;
+      align-items: center;
+      gap: 30px;
+    }
+
+    .slots {
+      display: flex;
+      gap: 20px;
+    }
+
+    .group {
+      display: flex;
+      gap: 10px;
+    }
+
+    .slot {
+      width: 100px;
+      height: 120px;
+      border-radius: 12px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 48px;
+      font-weight: bold;
+      color: white;
+      overflow: hidden;
+      position: relative;
+      box-shadow: 0 0 10px rgba(0,0,0,0.5);
+      transition: transform 0.3s ease;
+    }
+
+    .slot.blue {
+      background: #0077ff;
+    }
+
+    .slot.yellow {
+      background: #ffcc00;
+      color: black;
+    }
+
+    .handle {
+      position: relative;
+      width: 60px;
+      height: 180px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: pointer;
+    }
+
+    .stick {
+      width: 20px;
+      height: 120px;
+      background: gold;
+      border-radius: 10px;
+    }
+
+    .knob {
+      width: 60px;
+      height: 60px;
+      background: red;
+      border: 3px solid #aa0000;
+      border-radius: 50%;
+      position: absolute;
+      top: -30px;
+      transition: transform 0.3s ease;
+    }
+
+    .handle.pull .knob {
+      transform: translateY(100px);
+    }
+
+    button {
+      padding: 10px 20px;
+      font-size: 18px;
+      font-weight: bold;
+      border: none;
+      border-radius: 8px;
+      background: #444;
+      color: white;
+      cursor: pointer;
+      margin: 5px;
+      box-shadow: 0 0 8px rgba(0,0,0,0.5);
+      transition: background 0.2s ease;
+    }
+
+    button:hover {
+      background: #666;
+    }
+
+    .settings {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 15px;
+      background: #333;
+      padding: 15px;
+      border-radius: 10px;
+    }
+
+    .settings label {
+      font-size: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="machine">
+    <div class="slots-container">
+      <div class="slots">
+        <div class="group" id="group1"></div>
+        <div class="group" id="group2"></div>
+      </div>
+      <div class="handle" id="handle">
+        <div class="stick"></div>
+        <div class="knob"></div>
+      </div>
+    </div>
+
+    <button id="reset">Reset</button>
+
+    <!-- Settings Panel -->
+    <div class="settings">
+      <label>
+        Blue Slots Count: <input type="number" id="blueCount" value="5" min="1" max="10">
+      </label>
+      <label>
+        Blue Range (max): <input type="number" id="blueMax" value="50" min="5">
+      </label>
+      <label>
+        Yellow Slots Count: <input type="number" id="yellowCount" value="2" min="1" max="5">
+      </label>
+      <label>
+        Yellow Range (max): <input type="number" id="yellowMax" value="12" min="2">
+      </label>
+      <button id="applySettings">Apply Settings</button>
+    </div>
+  </div>
+
+  <!-- Sound Effects -->
+  <audio id="spinSound" src="https://actions.google.com/sounds/v1/foley/wood_plank_flicks.ogg"></audio>
+  <audio id="stopSound" src="https://actions.google.com/sounds/v1/cartoon/wood_plank_hit.ogg"></audio>
+
+  <script>
+    const handle = document.getElementById("handle");
+    const resetBtn = document.getElementById("reset");
+    const group1 = document.getElementById("group1");
+    const group2 = document.getElementById("group2");
+
+    const spinSound = document.getElementById("spinSound");
+    const stopSound = document.getElementById("stopSound");
+
+    let slots1 = [];
+    let slots2 = [];
+    let spinning = false;
+
+    // Settings
+    let blueCount = 5;
+    let yellowCount = 2;
+    let blueMax = 50;
+    let yellowMax = 12;
+
+    function createSlots() {
+      group1.innerHTML = "";
+      group2.innerHTML = "";
+
+      slots1 = [];
+      slots2 = [];
+
+      for (let i = 0; i < blueCount; i++) {
+        const slot = document.createElement("div");
+        slot.className = "slot blue";
+        slot.textContent = "?";
+        group1.appendChild(slot);
+        slots1.push(slot);
+      }
+
+      for (let i = 0; i < yellowCount; i++) {
+        const slot = document.createElement("div");
+        slot.className = "slot yellow";
+        slot.textContent = "?";
+        group2.appendChild(slot);
+        slots2.push(slot);
+      }
+    }
+
+    function getUniqueSorted(count, maxExclusive) {
+      const set = new Set();
+      while (set.size < count) {
+        const n = Math.floor(Math.random() * maxExclusive) + 1;
+        set.add(n);
+      }
+      return [...set].sort((a, b) => a - b);
+    }
+
+    function spin() {
+      if (spinning) return;
+      spinning = true;
+
+      handle.classList.add("pull");
+      setTimeout(() => handle.classList.remove("pull"), 400);
+
+      spinSound.currentTime = 0;
+      spinSound.play();
+
+      const flickerMs = 75;
+      const firstStopAt = 2000;
+      const stagger = 350;
+
+      const firstNums = getUniqueSorted(blueCount, blueMax);
+      const secondNums = getUniqueSorted(yellowCount, yellowMax);
+
+      const allSlots = [...slots1, ...slots2];
+
+      allSlots.forEach((slot, i) => {
+        const maxTemp = slot.classList.contains("blue") ? blueMax : yellowMax;
+
+        const roll = setInterval(() => {
+          slot.textContent = Math.floor(Math.random() * maxTemp) + 1;
+        }, flickerMs);
+
+        setTimeout(() => {
+          clearInterval(roll);
+          slot.textContent = i < blueCount ? firstNums[i] : secondNums[i - blueCount];
+          stopSound.currentTime = 0;
+          stopSound.play();
+
+          if (i === allSlots.length - 1) {
+            spinning = false;
+          }
+        }, firstStopAt + i * stagger);
+      });
+    }
+
+    function resetSlots() {
+      createSlots();
+    }
+
+    document.getElementById("applySettings").addEventListener("click", () => {
+      blueCount = parseInt(document.getElementById("blueCount").value);
+      blueMax = parseInt(document.getElementById("blueMax").value);
+      yellowCount = parseInt(document.getElementById("yellowCount").value);
+      yellowMax = parseInt(document.getElementById("yellowMax").value);
+      createSlots();
+    });
+
+    handle.addEventListener("click", spin);
+    resetBtn.addEventListener("click", resetSlots);
+
+    // Initialize
+    createSlots();
+  </script>
+</body>
+</html>
